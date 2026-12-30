@@ -1,107 +1,115 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import '../models/post.dart';
+import '../providers/votes_provider.dart';
+import 'user_avatar.dart';
+import 'glass_container.dart';
+import 'spring_press.dart';
 
-class PhotoCard extends StatefulWidget {
+class PhotoCard extends ConsumerWidget {
   final Post post;
   const PhotoCard({super.key, required this.post});
 
   @override
-  State<PhotoCard> createState() => _PhotoCardState();
-}
-
-class _PhotoCardState extends State<PhotoCard>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnim;
-  int _voteOffset = 0;
-  bool _votedUp = false;
-  bool _votedDown = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _scaleAnim = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final totalVotes = widget.post.upvotes + _voteOffset;
+    final userVotes = ref.watch(userVotesProvider);
+    final userVote = userVotes[post.id] ?? 0;
 
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) {
-        _controller.reverse();
-        context.push('/post/${widget.post.id}', extra: widget.post);
+    final isNetwork = post.imageUrl.startsWith('http://') || post.imageUrl.startsWith('https://');
+
+    return SpringPress(
+      onTap: () {
+        context.push('/post/${post.id}', extra: post);
       },
-      onTapCancel: () => _controller.reverse(),
-      child: AnimatedBuilder(
-        animation: _scaleAnim,
-        builder: (ctx, child) => Transform.scale(
-          scale: _scaleAnim.value,
-          child: child,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: cs.shadow.withOpacity(0.06),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
+      child: GlassContainer(
+        borderRadius: 24,
+        opacity: 0.08,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Hero Image
+            Hero(
+              tag: 'post-image-${post.id}',
+              child: AspectRatio(
+                aspectRatio: 1 / post.aspectRatio,
+                child: isNetwork
+                    ? CachedNetworkImage(
+                        imageUrl: post.imageUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (ctx, url) => Container(
+                          color: cs.surfaceContainerHigh,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ),
+                        errorWidget: (ctx, url, e) => Container(
+                          color: cs.surfaceContainerHigh,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.image_not_supported_rounded,
+                                color: cs.onSurfaceVariant,
+                                size: 32,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Image unavailable',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : (post.imageUrl.isNotEmpty && File(post.imageUrl).existsSync()
+                        ? Image.file(
+                            File(post.imageUrl),
+                            fit: BoxFit.cover,
+                          )
+                        : Container(
+                            color: cs.surfaceContainerHigh,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.image_not_supported_rounded,
+                                  color: cs.onSurfaceVariant,
+                                  size: 32,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Image unavailable',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
               ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Image
-              AspectRatio(
-                aspectRatio: 1 / widget.post.aspectRatio,
-                child: CachedNetworkImage(
-                  imageUrl: widget.post.imageUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (ctx, url) => Container(
-                    color: cs.surfaceContainerHigh,
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: cs.primary,
-                      ),
-                    ),
-                  ),
-                  errorWidget: (ctx, url, e) => Container(
-                    color: cs.surfaceContainerHigh,
-                    child: Icon(Icons.broken_image_rounded,
-                        color: cs.onSurfaceVariant),
-                  ),
-                ),
-              ),
+            ),
 
-              // Content
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            // Content Padding
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Caption
+                  if (post.caption.isNotEmpty) ...[
                     Text(
-                      widget.post.caption,
+                      post.caption,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -111,119 +119,128 @@ class _PhotoCardState extends State<PhotoCard>
                       ),
                     ),
                     const SizedBox(height: 8),
+                  ],
 
-                    // Author
-                    GestureDetector(
-                      onTap: () {
-                        context.push('/profile/${widget.post.username}');
-                      },
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 12,
-                            backgroundImage: NetworkImage(widget.post.avatarUrl),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              widget.post.username,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Actions
-                    Row(
+                  // Creator Info (Username & Profile Picture)
+                  GestureDetector(
+                    onTap: () {
+                      context.push('/profile/${post.username}');
+                    },
+                    child: Row(
                       children: [
-                        // Votes
-                        Container(
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainer,
-                            borderRadius: BorderRadius.circular(100),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _VoteButton(
-                                icon: Icons.keyboard_arrow_up_rounded,
-                                active: _votedUp,
-                                activeColor: cs.primary,
-                                onTap: () => setState(() {
-                                  if (_votedUp) {
-                                    _voteOffset--;
-                                    _votedUp = false;
-                                  } else {
-                                    _voteOffset += _votedDown ? 2 : 1;
-                                    _votedUp = true;
-                                    _votedDown = false;
-                                  }
-                                }),
-                              ),
-                              Text(
-                                '$totalVotes',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.onSurface,
-                                ),
-                              ),
-                              _VoteButton(
-                                icon: Icons.keyboard_arrow_down_rounded,
-                                active: _votedDown,
-                                activeColor: cs.error,
-                                onTap: () => setState(() {
-                                  if (_votedDown) {
-                                    _voteOffset++;
-                                    _votedDown = false;
-                                  } else {
-                                    _voteOffset -= _votedUp ? 2 : 1;
-                                    _votedDown = true;
-                                    _votedUp = false;
-                                  }
-                                }),
-                              ),
-                            ],
-                          ),
+                        UserAvatar(
+                          avatarUrl: post.avatarUrl,
+                          username: post.username,
+                          radius: 12,
                         ),
                         const SizedBox(width: 8),
-
-                        // Comment count
-                        Icon(Icons.chat_bubble_outline_rounded,
-                            size: 14, color: cs.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${widget.post.commentCount}',
-                          style: TextStyle(
-                              fontSize: 11, color: cs.onSurfaceVariant),
+                        Expanded(
+                          child: Text(
+                            post.username,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Actions Row: Bouncy Vote Bar + Comment Count
+                  Row(
+                    children: [
+                      // Votes Pill
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHigh.withValues(alpha: 0.8),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _BouncyVoteButton(
+                              icon: Icons.keyboard_arrow_up_rounded,
+                              active: userVote == 1,
+                              activeColor: cs.primary,
+                              onTap: () {
+                                ref.read(userVotesProvider.notifier).toggleVote(
+                                      ref: ref,
+                                      postId: post.id,
+                                      currentTotalVotes: post.upvotes,
+                                      targetVote: 1,
+                                    );
+                              },
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              child: Text(
+                                '${post.upvotes}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: userVote != 0
+                                      ? (userVote == 1 ? cs.primary : cs.error)
+                                      : cs.onSurface,
+                                ),
+                              ),
+                            ),
+                            _BouncyVoteButton(
+                              icon: Icons.keyboard_arrow_down_rounded,
+                              active: userVote == -1,
+                              activeColor: cs.error,
+                              onTap: () {
+                                ref.read(userVotesProvider.notifier).toggleVote(
+                                      ref: ref,
+                                      postId: post.id,
+                                      currentTotalVotes: post.upvotes,
+                                      targetVote: -1,
+                                    );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+
+                      // Comment Count
+                      Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 14,
+                        color: cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${post.commentCount}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _VoteButton extends StatelessWidget {
+class _BouncyVoteButton extends StatefulWidget {
   final IconData icon;
   final bool active;
   final Color activeColor;
   final VoidCallback onTap;
 
-  const _VoteButton({
+  const _BouncyVoteButton({
     required this.icon,
     required this.active,
     required this.activeColor,
@@ -231,17 +248,55 @@ class _VoteButton extends StatelessWidget {
   });
 
   @override
+  State<_BouncyVoteButton> createState() => _BouncyVoteButtonState();
+}
+
+class _BouncyVoteButtonState extends State<_BouncyVoteButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _bounceAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+    _bounceAnim = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.45), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.45, end: 1.0), weight: 50),
+    ]).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.elasticOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    _controller.forward(from: 0.0);
+    widget.onTap();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Icon(
-          icon,
-          size: 20,
-          color: active
-              ? activeColor
-              : Theme.of(context).colorScheme.onSurfaceVariant,
+      onTap: _handleTap,
+      behavior: HitTestBehavior.opaque,
+      child: ScaleTransition(
+        scale: _bounceAnim,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Icon(
+            widget.icon,
+            size: 20,
+            color: widget.active ? widget.activeColor : cs.onSurfaceVariant,
+          ),
         ),
       ),
     );

@@ -114,7 +114,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         password: _signUpPassword.text,
         data: {
           'username': _signUpUsername.text.trim(),
-          'avatar_url': 'https://i.pravatar.cc/150?u=${_signUpUsername.text.trim()}',
+          'avatar_url': '',
         },
       );
       // Upload avatar if chosen

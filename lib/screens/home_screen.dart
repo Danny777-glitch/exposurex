@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/posts_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/masonry_feed.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../widgets/user_avatar.dart';
+import '../widgets/spring_press.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -44,18 +46,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final cs = theme.colorScheme;
     final posts = ref.watch(postsProvider);
     final user = ref.watch(currentUserProvider);
+    final profileAsync = ref.watch(currentProfileProvider);
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: CustomScrollView(
-        controller: _scrollController,
-        slivers: [
-          // App Bar
+      body: Stack(
+        children: [
+          // Liquid Glass Ambient Background Mesh
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.8, -0.6),
+                  radius: 1.4,
+                  colors: [
+                    cs.primary.withValues(alpha: isDark ? 0.15 : 0.08),
+                    cs.tertiary.withValues(alpha: isDark ? 0.10 : 0.05),
+                    cs.surface,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+          // Glassmorphic App Bar
           SliverAppBar(
             floating: true,
             snap: true,
-            backgroundColor: cs.surface.withOpacity(0.95),
+            backgroundColor: cs.surface.withValues(alpha: 0.92),
             surfaceTintColor: Colors.transparent,
             title: Row(
               children: [
@@ -97,37 +118,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: cs.onSurfaceVariant,
                 ),
               ),
-              // Auth / Profile
+              // Logged-in User Profile Avatar (Top-Right)
               if (user == null)
                 TextButton(
                   onPressed: () => context.push('/auth'),
                   child: Text(
                     'Sign In',
-                    style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      color: cs.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 )
               else
-                GestureDetector(
-                  onTap: () => _showUserMenu(context),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: CircleAvatar(
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: profileAsync.when(
+                    data: (profile) => UserAvatar(
+                      avatarUrl: profile?.avatarUrl ?? '',
+                      username: profile?.username ?? user.email ?? 'User',
+                      radius: 16,
+                      onTap: () => _showUserMenu(context),
+                    ),
+                    loading: () => CircleAvatar(
                       radius: 16,
                       backgroundColor: cs.primaryContainer,
-                      child: Text(
-                        user.email?.substring(0, 1).toUpperCase() ?? 'U',
-                        style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+                      child: const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
+                    ),
+                    error: (_, __) => UserAvatar(
+                      avatarUrl: '',
+                      username: user.email ?? 'User',
+                      radius: 16,
+                      onTap: () => _showUserMenu(context),
                     ),
                   ),
                 ),
             ],
           ),
 
-          // Header
+          // Header Section
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -149,7 +185,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          // Feed content
+          // Feed Content
           posts.when(
             loading: () => const SliverToBoxAdapter(child: _LoadingSkeleton()),
             error: (e, _) => SliverToBoxAdapter(
@@ -170,43 +206,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             },
           ),
 
-          // Load more indicator
+          // Load More Indicator
           SliverToBoxAdapter(
             child: posts.whenOrNull(
-              data: (_) => ref.read(postsProvider.notifier).isFetchingMore
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  : !ref.read(postsProvider.notifier).hasMore
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Center(
-                            child: Text(
-                              "You've seen all the photos ✨",
-                              style: TextStyle(color: cs.onSurfaceVariant),
-                            ),
-                          ),
+                  data: (_) => ref.read(postsProvider.notifier).isFetchingMore
+                      ? const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
                         )
-                      : const SizedBox.shrink(),
-            ) ?? const SizedBox.shrink(),
+                      : !ref.read(postsProvider.notifier).hasMore
+                          ? Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Center(
+                                child: Text(
+                                  "You've seen all the photos ✨",
+                                  style: TextStyle(color: cs.onSurfaceVariant),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                ) ??
+                const SizedBox.shrink(),
           ),
         ],
       ),
+        ],
+      ),
 
-      // Upload FAB
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
+      // Bouncy Upload FAB
+      floatingActionButton: SpringPress(
+        onTap: () {
           if (user == null) {
             context.push('/auth');
           } else {
             context.push('/upload');
           }
         },
-        backgroundColor: cs.primary,
-        foregroundColor: cs.onPrimary,
-        icon: const Icon(Icons.add_photo_alternate_rounded),
-        label: const Text('Upload', style: TextStyle(fontWeight: FontWeight.w700)),
+        child: FloatingActionButton.extended(
+          onPressed: null, // GestureDetector inside SpringPress handles tap
+          backgroundColor: cs.primary,
+          foregroundColor: cs.onPrimary,
+          icon: const Icon(Icons.add_photo_alternate_rounded),
+          label: const Text(
+            'Upload',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
       ),
     );
   }
@@ -223,7 +268,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: Theme.of(ctx).colorScheme.outlineVariant,
                 borderRadius: BorderRadius.circular(2),
@@ -235,7 +281,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               title: const Text('My Profile'),
               onTap: () {
                 Navigator.pop(ctx);
-                // Get username from profile
                 ref.read(currentProfileProvider.future).then((p) {
                   if (p != null && context.mounted) {
                     context.push('/profile/${p.username}');
@@ -279,7 +324,7 @@ class _LoadingSkeleton extends StatelessWidget {
             ),
           )
               .animate(onPlay: (c) => c.repeat())
-              .shimmer(duration: 1200.ms, color: cs.surface.withOpacity(0.5)),
+              .shimmer(duration: 1200.ms, color: cs.surface.withValues(alpha: 0.5)),
         ),
       ),
     );
@@ -302,9 +347,13 @@ class _ErrorState extends StatelessWidget {
             const SizedBox(height: 40),
             Icon(Icons.wifi_off_rounded, size: 64, color: cs.error),
             const SizedBox(height: 16),
-            Text('Could not load posts', style: TextStyle(fontWeight: FontWeight.bold, color: cs.onSurface)),
+            Text('Could not load posts',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: cs.onSurface)),
             const SizedBox(height: 8),
-            Text(error, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+            Text(error,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
             const SizedBox(height: 24),
             FilledButton(onPressed: onRetry, child: const Text('Try Again')),
           ],
@@ -328,17 +377,24 @@ class _EmptyState extends StatelessWidget {
           children: [
             const SizedBox(height: 60),
             Container(
-              width: 96, height: 96,
+              width: 96,
+              height: 96,
               decoration: BoxDecoration(
                 color: cs.primaryContainer,
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: Icon(Icons.photo_camera_rounded, size: 48, color: cs.onPrimaryContainer),
+              child: Icon(Icons.photo_camera_rounded,
+                  size: 48, color: cs.onPrimaryContainer),
             ),
             const SizedBox(height: 24),
-            Text('No photos yet', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface)),
+            Text('No photos yet',
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: cs.onSurface)),
             const SizedBox(height: 8),
-            Text('Be the first to share a moment!', style: TextStyle(color: cs.onSurfaceVariant)),
+            Text('Be the first to share a moment!',
+                style: TextStyle(color: cs.onSurfaceVariant)),
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: onUpload,

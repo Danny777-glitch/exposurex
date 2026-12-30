@@ -110,14 +110,19 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
 
         imageUrl = supabase.storage.from('photos').getPublicUrl(storagePath);
 
-        await supabase.from('posts').insert({
+        final postData = <String, dynamic>{
           'image_url': imageUrl,
           'caption': _captionController.text.trim(),
           'username': username,
           'upvotes': 0,
-        });
-      } catch (_) {
-        // Fallback to local image file path for instant local viewing
+        };
+        if (user != null) {
+          postData['user_id'] = user.id;
+        }
+
+        await supabase.from('posts').insert(postData);
+      } catch (e) {
+        debugPrint('Supabase post upload warning: $e');
       }
 
       final localPost = Post(
@@ -125,7 +130,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         imageUrl: imageUrl,
         caption: _captionController.text.trim(),
         username: username,
-        avatarUrl: 'https://i.pravatar.cc/150?u=$username',
+        avatarUrl: profile?.avatarUrl ?? '',
         upvotes: 0,
         commentCount: 0,
         createdAt: DateTime.now(),
@@ -133,6 +138,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
       );
 
       ref.read(postsProvider.notifier).addPost(localPost);
+      ref.invalidate(postsProvider);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -210,10 +216,10 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                                   fontWeight: FontWeight.w600)),
                         ],
                       )
-                    : Align(
+                    : const Align(
                         alignment: Alignment.topRight,
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          padding: EdgeInsets.all(12),
                           child: CircleAvatar(
                             backgroundColor: Colors.black54,
                             radius: 16,

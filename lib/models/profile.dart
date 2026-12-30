@@ -13,10 +13,12 @@ class Profile {
 
   factory Profile.fromJson(Map<String, dynamic> json) {
     return Profile(
-      id: json['id'],
-      username: json['username'] ?? '',
-      avatarUrl: json['avatar_url'] ?? 'https://i.pravatar.cc/150?img=1',
-      createdAt: DateTime.parse(json['created_at']),
+      id: json['id'].toString(),
+      username: json['username']?.toString() ?? '',
+      avatarUrl: json['avatar_url']?.toString() ?? '',
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
+          : DateTime.now(),
     );
   }
 }

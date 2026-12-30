@@ -21,13 +21,15 @@ class Comment {
 
   factory Comment.fromJson(Map<String, dynamic> json) {
     return Comment(
-      id: json['id'],
-      postId: json['post_id'],
-      parentId: json['parent_id'],
-      username: json['username'] ?? 'anonymous',
-      avatarUrl: json['avatar_url'] ?? 'https://i.pravatar.cc/150?img=1',
-      content: json['content'] ?? '',
-      createdAt: DateTime.parse(json['created_at']),
+      id: json['id'].toString(),
+      postId: json['post_id'].toString(),
+      parentId: json['parent_id']?.toString(),
+      username: json['username']?.toString() ?? 'anonymous',
+      avatarUrl: json['avatar_url']?.toString() ?? '',
+      content: json['content']?.toString() ?? '',
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
+          : DateTime.now(),
     );
   }
 

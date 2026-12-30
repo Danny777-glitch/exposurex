@@ -12,8 +12,7 @@ Future<void> main() async {
 
   await Supabase.initialize(
     url: 'https://acqrgttjjotjusjbnbik.supabase.co',
-    anonKey:
-        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFjcXJndHRqam90anVzamJuYmlrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkxMjU0NjUsImV4cCI6MjEwNDcwMTQ2NX0.tC5cdId-kJYu85WlgPOT8BbgXuMZcCfUO9Y6yAs72TQ',
+    publishableKey: 'sb_publishable_6QqFscrjBGkcXJ0vMODKkw_T5jLtzSz',
   );
 
   final prefs = await SharedPreferences.getInstance();
