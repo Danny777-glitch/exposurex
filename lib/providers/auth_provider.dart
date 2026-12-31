@@ -9,18 +9,39 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
 });
 
 final currentUserProvider = Provider<User?>((ref) {
-  ref.watch(authStateProvider); // rebuild when auth changes
+  ref.watch(authStateProvider);
   return Supabase.instance.client.auth.currentUser;
 });
 
 final currentProfileProvider = FutureProvider<Profile?>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return null;
+
   final supabase = ref.watch(supabaseClientProvider);
-  final data = await supabase
+  final existing = await supabase
       .from('profiles')
       .select()
       .eq('id', user.id)
+      .maybeSingle();
+
+  if (existing != null) {
+    return Profile.fromJson(existing);
+  }
+
+  // Ensure a profile row exists for newly verified/legacy users so FK inserts succeed.
+  final fallbackUsername = (user.userMetadata?['username']?.toString().trim().isNotEmpty ?? false)
+      ? user.userMetadata!['username'].toString().trim()
+      : (user.email?.split('@').first ?? 'user_${user.id.substring(0, 6)}');
+
+  final inserted = await supabase
+      .from('profiles')
+      .upsert({
+        'id': user.id,
+        'username': fallbackUsername,
+        'avatar_url': user.userMetadata?['avatar_url']?.toString() ?? '',
+      })
+      .select()
       .single();
-  return Profile.fromJson(data);
+
+  return Profile.fromJson(inserted);
 });

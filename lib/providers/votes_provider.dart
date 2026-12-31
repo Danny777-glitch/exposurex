@@ -10,6 +10,10 @@ final userVotesProvider =
   return UserVotesNotifier(supabase, user?.id);
 });
 
+class VoteAuthRequiredException implements Exception {
+  const VoteAuthRequiredException();
+}
+
 class UserVotesNotifier extends StateNotifier<Map<String, int>> {
   final SupabaseClient _supabase;
   final String? _userId;
@@ -19,64 +23,54 @@ class UserVotesNotifier extends StateNotifier<Map<String, int>> {
   }
 
   Future<void> fetchVotes() async {
-    if (_userId == null) return;
+    final userId = _userId;
+    if (userId == null) {
+      state = {};
+      return;
+    }
     try {
       final res = await _supabase
           .from('post_votes')
           .select('post_id, vote_type')
-          .eq('user_id', _userId!);
+          .eq('user_id', userId);
       final map = <String, int>{};
       for (final row in (res as List)) {
         map[row['post_id'].toString()] = (row['vote_type'] as num).toInt();
       }
       state = map;
-    } catch (_) {
-      // Handles missing table or offline
-    }
+    } catch (_) {}
   }
 
   Future<void> toggleVote({
     required WidgetRef ref,
     required String postId,
     required int currentTotalVotes,
-    required int targetVote, // 1 for upvote, -1 for downvote
+    required int targetVote,
   }) async {
-    final currentVote = state[postId] ?? 0;
-    int newVote = 0;
-    int voteDelta = 0;
-
-    if (currentVote == targetVote) {
-      // Toggle off
-      newVote = 0;
-      voteDelta = -targetVote;
-    } else {
-      // Change or add vote
-      newVote = targetVote;
-      voteDelta = targetVote - currentVote;
+    final userId = _userId;
+    if (userId == null) {
+      throw const VoteAuthRequiredException();
     }
 
+    final previousVote = state[postId] ?? 0;
+    final newVote = previousVote == targetVote ? 0 : targetVote;
+    final voteDelta = newVote - previousVote;
     final newTotalVotes = (currentTotalVotes + voteDelta).clamp(0, 999999);
 
-    // 1. Optimistically update local user vote map
     state = {...state, postId: newVote};
-
-    // 2. Optimistically update post upvotes count in postsProvider
     ref.read(postsProvider.notifier).updatePostVotesLocally(postId, newTotalVotes);
 
-    if (_userId == null) return;
-
-    // 3. Persist to Supabase DB
     try {
       if (newVote == 0) {
         await _supabase
             .from('post_votes')
             .delete()
             .eq('post_id', postId)
-            .eq('user_id', _userId!);
+            .eq('user_id', userId);
       } else {
         await _supabase.from('post_votes').upsert({
           'post_id': postId,
-          'user_id': _userId!,
+          'user_id': userId,
           'vote_type': newVote,
         });
       }
@@ -85,8 +79,11 @@ class UserVotesNotifier extends StateNotifier<Map<String, int>> {
           .from('posts')
           .update({'upvotes': newTotalVotes})
           .eq('id', postId);
-    } catch (_) {
-      // Best-effort database sync
+    } catch (e) {
+      // Revert optimistic state if persistence failed
+      state = {...state, postId: previousVote};
+      ref.read(postsProvider.notifier).updatePostVotesLocally(postId, currentTotalVotes);
+      rethrow;
     }
   }
 }

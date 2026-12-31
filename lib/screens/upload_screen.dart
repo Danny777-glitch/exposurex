@@ -1,153 +1,168 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:image_picker/image_picker.dart';
-import 'dart:io';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../providers/posts_provider.dart';
-import '../models/post.dart';
+import '../theme/app_theme.dart';
 
 class UploadScreen extends ConsumerStatefulWidget {
-  const UploadScreen({super.key});
+  final VoidCallback? onSuccess;
+  const UploadScreen({super.key, this.onSuccess});
 
   @override
   ConsumerState<UploadScreen> createState() => _UploadScreenState();
 }
 
 class _UploadScreenState extends ConsumerState<UploadScreen> {
-  File? _imageFile;
   final _captionController = TextEditingController();
+  final _cameraController = TextEditingController();
+  String _selectedCategory = 'Street';
+  File? _imageFile;
   bool _uploading = false;
   String? _error;
+
+  static final _uploadCategories =
+      Post.categories.where((c) => c != 'All').toList();
 
   @override
   void dispose() {
     _captionController.dispose();
+    _cameraController.dispose();
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    await showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40, height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(ctx).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 20),
-            ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('Choose from Gallery'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final picked = await picker.pickImage(
-                  source: ImageSource.gallery,
-                  imageQuality: 90,
-                );
-                if (picked != null) setState(() => _imageFile = File(picked.path));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt_rounded),
-              title: const Text('Take a Photo'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final picked = await picker.pickImage(
-                  source: ImageSource.camera,
-                  imageQuality: 90,
-                );
-                if (picked != null) setState(() => _imageFile = File(picked.path));
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1920,
+        imageQuality: 88,
+      );
+      if (picked != null && mounted) {
+        setState(() {
+          _imageFile = File(picked.path);
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Failed to select image: $e');
+    }
   }
 
   Future<void> _upload() async {
-    if (_imageFile == null) {
-      setState(() => _error = 'Please select an image');
-      return;
-    }
-    if (_captionController.text.trim().isEmpty) {
-      setState(() => _error = 'Please add a caption');
+    final user = ref.read(currentUserProvider);
+    if (user == null) {
+      context.push('/auth');
       return;
     }
 
-    setState(() { _uploading = true; _error = null; });
+    if (_imageFile == null) {
+      setState(() => _error = 'Select a photograph first.');
+      return;
+    }
+    final caption = _captionController.text.trim();
+    if (caption.isEmpty) {
+      setState(() => _error = 'Add a caption for your photograph.');
+      return;
+    }
+
+    setState(() {
+      _uploading = true;
+      _error = null;
+    });
 
     try {
       final supabase = Supabase.instance.client;
-      final user = supabase.auth.currentUser;
       final profile = await ref.read(currentProfileProvider.future);
-      final username = profile?.username ?? user?.email?.split('@').first ?? '_danny_.777';
+      final username =
+          profile?.username ?? user.email?.split('@').first ?? 'Creator';
 
-      String imageUrl = _imageFile!.path;
+      final rawExt = _imageFile!.path.split('.').last.toLowerCase();
+      final ext = (rawExt.isEmpty || rawExt.length > 5) ? 'jpg' : rawExt;
+      final fileName = '${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final storagePath = '${user.id}/$fileName';
 
+      // 1. Upload image binary to public "photos" bucket (throw on failure)
+      await supabase.storage.from('photos').upload(
+            storagePath,
+            _imageFile!,
+            fileOptions: const FileOptions(upsert: false),
+          );
+
+      final imageUrl =
+          supabase.storage.from('photos').getPublicUrl(storagePath);
+
+      // 2. Insert post row and retrieve the real database record
+      final payload = <String, dynamic>{
+        'user_id': user.id,
+        'image_url': imageUrl,
+        'caption': caption,
+        'category': _selectedCategory,
+        'camera_meta': _cameraController.text.trim(),
+        'username': username,
+        'upvotes': 0,
+      };
+
+      Map<String, dynamic> insertedRow;
       try {
-        final ext = _imageFile!.path.split('.').last;
-        final fileName = '${DateTime.now().millisecondsSinceEpoch}.$ext';
-        final storagePath = '$username/$fileName';
-
-        await supabase.storage.from('photos').upload(
-          storagePath,
-          _imageFile!,
-          fileOptions: const FileOptions(upsert: false),
-        );
-
-        imageUrl = supabase.storage.from('photos').getPublicUrl(storagePath);
-
-        final postData = <String, dynamic>{
-          'image_url': imageUrl,
-          'caption': _captionController.text.trim(),
-          'username': username,
-          'upvotes': 0,
-        };
-        if (user != null) {
-          postData['user_id'] = user.id;
+        insertedRow = await supabase
+            .from('posts')
+            .insert(payload)
+            .select('*, profiles:user_id(username, avatar_url)')
+            .single();
+      } on PostgrestException catch (e) {
+        // Fallback if optional v2 columns haven't been added via SQL yet
+        if (e.message.contains('category') || e.message.contains('camera_meta')) {
+          payload.remove('category');
+          payload.remove('camera_meta');
+          insertedRow = await supabase
+              .from('posts')
+              .insert(payload)
+              .select('*, profiles:user_id(username, avatar_url)')
+              .single();
+        } else {
+          rethrow;
         }
-
-        await supabase.from('posts').insert(postData);
-      } catch (e) {
-        debugPrint('Supabase post upload warning: $e');
       }
 
-      final localPost = Post(
-        id: 'post-${DateTime.now().millisecondsSinceEpoch}',
-        imageUrl: imageUrl,
-        caption: _captionController.text.trim(),
-        username: username,
-        avatarUrl: profile?.avatarUrl ?? '',
-        upvotes: 0,
-        commentCount: 0,
-        createdAt: DateTime.now(),
-        aspectRatio: 1.0,
+      final createdPost = Post.fromJson(insertedRow);
+      ref.read(postsProvider.notifier).addPost(createdPost);
+
+      if (!mounted) return;
+      setState(() {
+        _imageFile = null;
+        _captionController.clear();
+        _cameraController.clear();
+        _selectedCategory = 'Street';
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Photograph published to feed')),
       );
 
-      ref.read(postsProvider.notifier).addPost(localPost);
-      ref.invalidate(postsProvider);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo posted! 🎉')),
-        );
+      if (widget.onSuccess != null) {
+        widget.onSuccess!();
+      } else if (context.canPop()) {
+        context.pop();
+      } else {
         context.go('/');
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) {
+        final msg = e.toString();
+        setState(() {
+          _error = msg.contains('SocketException') ||
+                  msg.contains('Failed host lookup')
+              ? 'Network/DNS error reaching Supabase. Set Android Private DNS to one.one.one.one and retry.'
+              : 'Upload failed: $msg';
+        });
+      }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -156,117 +171,263 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final user = ref.watch(currentUserProvider);
+
+    if (user == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Publish Frame'),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Container(height: 1, color: cs.outlineVariant),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 110),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: cs.outline),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_outline_rounded,
+                      size: 38, color: cs.onSurface),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Sign in to upload',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Create an account or sign in so your photographs are saved under your profile.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: cs.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    onPressed: () => context.push('/auth'),
+                    child: const Text('Sign In / Create Account'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor: cs.surface,
       appBar: AppBar(
-        backgroundColor: cs.surface,
-        title: const Text('Upload Photo',
-            style: TextStyle(fontWeight: FontWeight.w800)),
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => context.go('/'),
+        title: const Text('Publish Frame'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: cs.outlineVariant),
         ),
-        actions: [
-          TextButton(
-            onPressed: _uploading ? null : _upload,
-            child: _uploading
-                ? const SizedBox(
-                    height: 18, width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2.5))
-                : Text('Post',
-                    style: TextStyle(
-                        color: cs.primary, fontWeight: FontWeight.w700)),
-          ),
-        ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image preview / picker
-            GestureDetector(
-              onTap: _pickImage,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                height: 280,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(24),
-                  image: _imageFile != null
-                      ? DecorationImage(
-                          image: FileImage(_imageFile!),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: _imageFile == null
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_photo_alternate_rounded,
-                              size: 56, color: cs.primary),
-                          const SizedBox(height: 12),
-                          Text('Tap to choose a photo',
-                              style: TextStyle(
-                                  color: cs.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600)),
-                        ],
-                      )
-                    : const Align(
-                        alignment: Alignment.topRight,
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
-                          child: CircleAvatar(
-                            backgroundColor: Colors.black54,
-                            radius: 16,
-                            child: Icon(Icons.edit_rounded,
-                                size: 16, color: Colors.white),
+            // Image Frame Picker
+            Container(
+              height: 260,
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: cs.outline, width: 1),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: _imageFile != null
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.file(_imageFile!, fit: BoxFit.cover),
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Material(
+                            color: cs.primary,
+                            borderRadius: BorderRadius.circular(100),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(100),
+                              onTap: _uploading
+                                  ? null
+                                  : () => setState(() => _imageFile = null),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Icon(Icons.close_rounded,
+                                    size: 18, color: cs.onPrimary),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_photo_alternate_outlined,
+                            size: 40, color: cs.onSurfaceVariant),
+                        const SizedBox(height: 10),
+                        Text(
+                          'SELECT A PHOTOGRAPH',
+                          style: AppTheme.mono(
+                            size: 11,
+                            weight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _uploading
+                                  ? null
+                                  : () => _pickImage(ImageSource.gallery),
+                              icon: const Icon(Icons.photo_library_outlined,
+                                  size: 18),
+                              label: const Text('Gallery'),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton.icon(
+                              onPressed: _uploading
+                                  ? null
+                                  : () => _pickImage(ImageSource.camera),
+                              icon: const Icon(Icons.camera_alt_outlined,
+                                  size: 18),
+                              label: const Text('Camera'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 18),
+
+            // Category Pills
+            Text(
+              'CATEGORY',
+              style: AppTheme.mono(
+                size: 11,
+                weight: FontWeight.w700,
+                color: cs.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _uploadCategories.map((cat) {
+                final active = cat == _selectedCategory;
+                return GestureDetector(
+                  onTap: _uploading
+                      ? null
+                      : () => setState(() => _selectedCategory = cat),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: active ? cs.primary : cs.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(
+                        color: active ? cs.primary : cs.outline,
+                      ),
+                    ),
+                    child: Text(
+                      cat.toUpperCase(),
+                      style: AppTheme.mono(
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: active ? cs.onPrimary : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 18),
 
             // Caption
-            TextField(
-              controller: _captionController,
-              maxLines: 3,
-              maxLength: 300,
-              decoration: const InputDecoration(
-                labelText: 'Caption',
-                hintText: 'Share the story behind your photo...',
-                alignLabelWithHint: true,
+            Text(
+              'CAPTION',
+              style: AppTheme.mono(
+                size: 11,
+                weight: FontWeight.w700,
+                color: cs.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _captionController,
+              enabled: !_uploading,
+              maxLines: 3,
+              maxLength: 220,
+              decoration: const InputDecoration(
+                hintText: 'Story behind this shot...',
+              ),
+            ),
+            const SizedBox(height: 8),
 
-            // Error
-            if (_error != null)
+            // Optional Camera/EXIF note
+            Text(
+              'CAMERA / EXIF NOTE (OPTIONAL)',
+              style: AppTheme.mono(
+                size: 11,
+                weight: FontWeight.w700,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _cameraController,
+              enabled: !_uploading,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                hintText: 'e.g. 35MM · f/1.8 · ISO 400',
+                counterText: '',
+              ),
+            ),
+
+            if (_error != null) ...[
+              const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: cs.errorContainer,
-                  borderRadius: BorderRadius.circular(12),
+                  color: cs.error.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: cs.error),
                 ),
-                child: Text(_error!,
-                    style: TextStyle(color: cs.onErrorContainer)),
+                child: Text(
+                  _error!,
+                  style: TextStyle(fontSize: 13, color: cs.error),
+                ),
               ),
+            ],
 
             const SizedBox(height: 20),
-            ElevatedButton.icon(
+            ElevatedButton(
               onPressed: _uploading ? null : _upload,
-              icon: _uploading
-                  ? const SizedBox(
-                      height: 18, width: 18,
+              child: _uploading
+                  ? SizedBox(
+                      height: 20,
+                      width: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2.5, color: Colors.white))
-                  : const Icon(Icons.cloud_upload_rounded),
-              label: Text(_uploading ? 'Uploading...' : 'Share Photo'),
+                        strokeWidth: 2,
+                        color: cs.onPrimary,
+                      ),
+                    )
+                  : const Text('Publish Photograph'),
             ),
           ],
         ),

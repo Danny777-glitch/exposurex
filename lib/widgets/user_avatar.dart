@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../theme/app_theme.dart';
 
 class UserAvatar extends StatelessWidget {
   final String avatarUrl;
@@ -18,102 +19,54 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final initial = username.trim().isNotEmpty
+    final letter = username.trim().isNotEmpty
         ? username.trim()[0].toUpperCase()
         : 'U';
 
-    Widget avatar;
-
     final hasValidHttpUrl = avatarUrl.trim().isNotEmpty &&
-        (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://')) &&
-        !avatarUrl.contains('pravatar.cc');
+        (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://'));
 
-    if (hasValidHttpUrl) {
-      avatar = CircleAvatar(
-        radius: radius,
-        backgroundColor: cs.primaryContainer,
-        child: ClipOval(
-          child: CachedNetworkImage(
-            imageUrl: avatarUrl,
-            width: radius * 2,
-            height: radius * 2,
-            fit: BoxFit.cover,
-            placeholder: (ctx, url) => Container(
-              color: cs.primaryContainer,
-              child: Center(
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    color: cs.onPrimaryContainer,
-                    fontWeight: FontWeight.bold,
-                    fontSize: radius * 0.9,
-                  ),
-                ),
-              ),
-            ),
-            errorWidget: (ctx, url, e) => _InitialsAvatar(
-              initial: initial,
-              username: username,
-              radius: radius,
+    Widget fallback() => Container(
+          width: radius * 2,
+          height: radius * 2,
+          decoration: BoxDecoration(
+            color: cs.primary,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            letter,
+            style: AppTheme.mono(
+              size: radius * 0.85,
+              weight: FontWeight.w700,
+              color: cs.onPrimary,
+              letterSpacing: 0,
             ),
           ),
-        ),
-      );
-    } else {
-      avatar = _InitialsAvatar(
-        initial: initial,
-        username: username,
-        radius: radius,
-      );
-    }
+        );
 
-    if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        child: avatar,
-      );
-    }
-    return avatar;
-  }
-}
+    final avatar = hasValidHttpUrl
+        ? ClipOval(
+            child: CachedNetworkImage(
+              imageUrl: avatarUrl,
+              width: radius * 2,
+              height: radius * 2,
+              fit: BoxFit.cover,
+              placeholder: (_, __) => fallback(),
+              errorWidget: (_, __, ___) => fallback(),
+            ),
+          )
+        : fallback();
 
-class _InitialsAvatar extends StatelessWidget {
-  final String initial;
-  final String username;
-  final double radius;
-
-  const _InitialsAvatar({
-    required this.initial,
-    required this.username,
-    required this.radius,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final hash = username.codeUnits.fold(0, (a, b) => a + b);
-    final palette = [
-      cs.primary,
-      cs.secondary,
-      cs.tertiary,
-      Colors.indigo,
-      Colors.teal,
-      Colors.deepOrange,
-      Colors.purple,
-    ];
-    final bg = palette[hash % palette.length];
-
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: bg,
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-          fontSize: radius * 0.9,
-        ),
+    final framed = Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: cs.outline, width: 1),
       ),
+      child: avatar,
     );
+
+    if (onTap == null) return framed;
+    return GestureDetector(onTap: onTap, child: framed);
   }
 }

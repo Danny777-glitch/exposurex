@@ -1,23 +1,29 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/profile.dart';
 import '../models/post.dart';
+import '../models/profile.dart';
 import '../providers/auth_provider.dart';
 import '../providers/posts_provider.dart';
+import '../providers/votes_provider.dart';
+import '../theme/app_theme.dart';
 import '../widgets/photo_card.dart';
 import '../widgets/user_avatar.dart';
-import '../widgets/glass_container.dart';
-import '../widgets/spring_press.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   final String username;
-  const ProfileScreen({super.key, required this.username});
+  final bool embedded;
+
+  const ProfileScreen({
+    super.key,
+    required this.username,
+    this.embedded = false,
+  });
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -29,6 +35,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _loading = true;
   bool _notFound = false;
   bool _updatingAvatar = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -37,11 +44,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
-    setState(() => _loading = true);
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+        _notFound = false;
+      });
+    }
     try {
       final supabase = Supabase.instance.client;
-
-      // Fetch profile
       final profileData = await supabase
           .from('profiles')
           .select()
@@ -49,32 +60,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           .maybeSingle();
 
       if (profileData == null) {
-        setState(() {
-          _notFound = true;
-          _loading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _notFound = true;
+            _loading = false;
+          });
+        }
         return;
       }
 
-      _profile = Profile.fromJson(profileData);
-
-      // Fetch user's posts
-      final postsData = await supabase
-          .from('posts')
-          .select('*, profiles:user_id(username, avatar_url)')
-          .eq('username', widget.username)
-          .order('created_at', ascending: false);
-
-      final postsList = (postsData as List).map((j) => Post.fromJson(j)).toList();
+      final loadedProfile = Profile.fromJson(profileData);
+      List<dynamic> postsData;
+      try {
+        postsData = await supabase
+            .from('posts')
+            .select('*, profiles:user_id(username, avatar_url), comments(count)')
+            .eq('user_id', loadedProfile.id)
+            .order('created_at', ascending: false);
+      } catch (_) {
+        postsData = await supabase
+            .from('posts')
+            .select('*, profiles:user_id(username, avatar_url)')
+            .eq('username', loadedProfile.username)
+            .order('created_at', ascending: false);
+      }
 
       if (mounted) {
         setState(() {
-          _posts = postsList;
+          _profile = loadedProfile;
+          _posts = postsData.map((j) => Post.fromJson(j)).toList();
           _loading = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loadError = e.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -82,51 +106,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final picker = ImagePicker();
     await showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 40),
+      builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(ctx).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Change Profile Picture',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(ctx).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
             ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
+              leading: const Icon(Icons.photo_library_outlined),
               title: const Text('Choose from Gallery'),
               onTap: () async {
                 Navigator.pop(ctx);
                 final picked = await picker.pickImage(
                   source: ImageSource.gallery,
+                  maxWidth: 800,
                   imageQuality: 85,
                 );
                 if (picked != null) _uploadAvatar(File(picked.path));
               },
             ),
             ListTile(
-              leading: const Icon(Icons.camera_alt_rounded),
+              leading: const Icon(Icons.camera_alt_outlined),
               title: const Text('Take a Photo'),
               onTap: () async {
                 Navigator.pop(ctx);
                 final picked = await picker.pickImage(
                   source: ImageSource.camera,
+                  maxWidth: 800,
                   imageQuality: 85,
                 );
                 if (picked != null) _uploadAvatar(File(picked.path));
@@ -145,42 +149,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final user = supabase.auth.currentUser;
       if (user == null) return;
 
-      final ext = file.path.split('.').last;
-      final fileName = '${user.id}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final ext = file.path.split('.').last.toLowerCase();
+      final storagePath =
+          '${user.id}/${DateTime.now().millisecondsSinceEpoch}.$ext';
 
-      // 1. Upload to avatars bucket
-      try {
-        await supabase.storage.from('avatars').upload(
-              fileName,
-              file,
-              fileOptions: const FileOptions(upsert: true),
-            );
-      } catch (e) {
-        debugPrint('Avatar storage upload warning: $e');
-      }
+      await supabase.storage.from('avatars').upload(
+            storagePath,
+            file,
+            fileOptions: const FileOptions(upsert: true),
+          );
 
-      final avatarUrl = supabase.storage.from('avatars').getPublicUrl(fileName);
+      final avatarUrl =
+          supabase.storage.from('avatars').getPublicUrl(storagePath);
 
-      // 2. Update profiles table
-      await supabase.from('profiles').update({
-        'avatar_url': avatarUrl,
-      }).eq('id', user.id);
+      await supabase
+          .from('profiles')
+          .update({'avatar_url': avatarUrl}).eq('id', user.id);
 
-      // 3. Refresh Riverpod providers
       ref.invalidate(currentProfileProvider);
       ref.invalidate(postsProvider);
-
       await _loadProfile();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile picture updated! 📸')),
+          const SnackBar(content: Text('Profile photo updated')),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update avatar: $e')),
+          SnackBar(content: Text('Avatar update failed: $e')),
         );
       }
     } finally {
@@ -188,325 +186,313 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final currentUser = ref.watch(currentUserProvider);
-    final currentProfileAsync = ref.watch(currentProfileProvider);
-    final currentProfile = currentProfileAsync.valueOrNull;
+  Future<void> _editProfileSheet() async {
+    final profile = _profile;
+    final user = ref.read(currentUserProvider);
+    if (profile == null || user == null) return;
 
-    final isOwner = currentUser != null &&
-        _profile != null &&
-        (currentProfile?.username == _profile!.username ||
-            currentUser.email?.split('@').first == _profile!.username);
+    final nameCtrl = TextEditingController(text: profile.username);
+    final bioCtrl = TextEditingController(text: profile.bio);
+    bool saving = false;
+    String? err;
 
-    if (_loading) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_notFound) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Profile')),
-        body: Center(
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.person_off_rounded,
-                  size: 64, color: cs.onSurfaceVariant),
-              const SizedBox(height: 16),
-              Text('User not found',
-                  style: TextStyle(color: cs.onSurface, fontSize: 18)),
-              const SizedBox(height: 8),
-              Text('@${widget.username}',
-                  style: TextStyle(color: cs.onSurfaceVariant)),
+              Text(
+                'EDIT PROFILE',
+                style: AppTheme.mono(
+                  size: 11,
+                  weight: FontWeight.w700,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Username'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: bioCtrl,
+                maxLines: 3,
+                maxLength: 160,
+                decoration: const InputDecoration(
+                  labelText: 'Bio',
+                  hintText: 'What do you shoot?',
+                ),
+              ),
+              if (err != null) ...[
+                const SizedBox(height: 8),
+                Text(err!,
+                    style:
+                        TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              ],
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final newName = nameCtrl.text.trim();
+                        if (newName.length < 3) {
+                          setSheetState(
+                              () => err = 'Username must be 3+ characters');
+                          return;
+                        }
+                        setSheetState(() {
+                          saving = true;
+                          err = null;
+                        });
+                        try {
+                          final supabase = Supabase.instance.client;
+                          try {
+                            await supabase.from('profiles').update({
+                              'username': newName,
+                              'bio': bioCtrl.text.trim(),
+                            }).eq('id', user.id);
+                          } on PostgrestException catch (e) {
+                            if (e.message.contains('bio')) {
+                              await supabase.from('profiles').update({
+                                'username': newName,
+                              }).eq('id', user.id);
+                            } else {
+                              rethrow;
+                            }
+                          }
+                          ref.invalidate(currentProfileProvider);
+                          ref.invalidate(postsProvider);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await _loadProfile();
+                        } catch (e) {
+                          setSheetState(() {
+                            saving = false;
+                            err = e.toString();
+                          });
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save Changes'),
+              ),
             ],
           ),
         ),
-      );
-    }
-
-    final totalVotes = _posts.fold<int>(0, (sum, p) => sum + p.upvotes);
-    final joinDate = _profile!.createdAt;
-    final joinStr = '${_monthName(joinDate.month)} ${joinDate.year}';
-
-    return Scaffold(
-      backgroundColor: cs.surface,
-      body: Stack(
-        children: [
-          // Background Liquid Gradient Mesh for Glass Reflection
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.6, -0.6),
-                  radius: 1.2,
-                  colors: [
-                    cs.primary.withValues(alpha: 0.08),
-                    cs.tertiary.withValues(alpha: 0.04),
-                    cs.surface,
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          CustomScrollView(
-            slivers: [
-              // AppBar
-              SliverAppBar(
-                floating: true,
-                backgroundColor: cs.surface.withValues(alpha: 0.85),
-                surfaceTintColor: Colors.transparent,
-                title: Text(
-                  '@${_profile!.username}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-
-              // Profile Header in Glass Container
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: GlassContainer(
-                    borderRadius: 28,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 24),
-                    child: Column(
-                      children: [
-                        // Avatar with Edit Badge
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            UserAvatar(
-                              avatarUrl: _profile!.avatarUrl,
-                              username: _profile!.username,
-                              radius: 52,
-                              onTap: isOwner ? _pickAndUpdateAvatar : null,
-                            ).animate().scale(
-                                  begin: const Offset(0.7, 0.7),
-                                  duration: 400.ms,
-                                  curve: Curves.elasticOut,
-                                ),
-                            if (_updatingAvatar)
-                              const Positioned.fill(
-                                child: CircleAvatar(
-                                  backgroundColor: Colors.black45,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 3,
-                                  ),
-                                ),
-                              ),
-                            if (isOwner && !_updatingAvatar)
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: SpringPress(
-                                  onTap: _pickAndUpdateAvatar,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: cs.primary,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: cs.surface,
-                                        width: 2.5,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: cs.primary
-                                              .withValues(alpha: 0.4),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Icon(
-                                      Icons.camera_alt_rounded,
-                                      size: 16,
-                                      color: cs.onPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        Text(
-                          _profile!.username,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Joined $joinStr',
-                          style: TextStyle(
-                            color: cs.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        if (isOwner)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: SpringPress(
-                              onTap: _pickAndUpdateAvatar,
-                              child: OutlinedButton.icon(
-                                onPressed: _pickAndUpdateAvatar,
-                                icon: const Icon(Icons.edit_rounded, size: 18),
-                                label: const Text('Edit Profile Picture'),
-                                style: OutlinedButton.styleFrom(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(100),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-
-                        // Stats Row
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _StatChip(
-                              label: 'Photos',
-                              value: '${_posts.length}',
-                            ),
-                            const SizedBox(width: 16),
-                            _StatChip(
-                              label: 'Total Votes',
-                              value: '$totalVotes',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Section Header
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Text(
-                    'Uploaded Photos',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-
-              // User's Posts Grid
-              if (_posts.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.photo_library_outlined,
-                            size: 48,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'No photos uploaded yet',
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverMasonryGrid.count(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childCount: _posts.length,
-                    itemBuilder: (ctx, i) => PhotoCard(post: _posts[i]),
-                  ),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }
 
-  String _monthName(int month) {
-    const months = [
-      '',
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December'
-    ];
-    return months[month];
+  Future<void> _signOut() async {
+    await Supabase.instance.client.auth.signOut();
+    ref.invalidate(currentProfileProvider);
+    ref.invalidate(userVotesProvider);
+    if (mounted && !widget.embedded && context.canPop()) {
+      context.pop();
+    }
   }
-}
-
-class _StatChip extends StatelessWidget {
-  final String label;
-  final String value;
-  const _StatChip({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return GlassContainer(
-      borderRadius: 16,
-      opacity: 0.2,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              color: cs.primary,
+    final currentUser = ref.watch(currentUserProvider);
+    final isOwner = currentUser != null &&
+        _profile != null &&
+        currentUser.id == _profile!.id;
+
+    final bottomPad = widget.embedded ? 108.0 : 32.0;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('@${_profile?.username ?? widget.username}'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: cs.outlineVariant),
+        ),
+        actions: [
+          if (isOwner) ...[
+            IconButton(
+              tooltip: 'Edit profile',
+              onPressed: _editProfileSheet,
+              icon: const Icon(Icons.edit_outlined),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurfaceVariant,
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: _signOut,
+              icon: const Icon(Icons.logout_rounded),
             ),
-          ),
+          ],
         ],
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadError != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_loadError!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _loadProfile,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : _notFound
+                  ? const Center(child: Text('User not found'))
+                  : RefreshIndicator(
+                      color: cs.primary,
+                      onRefresh: _loadProfile,
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Container(
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: cs.surfaceContainerLowest,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: cs.outline),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Stack(
+                                          children: [
+                                            UserAvatar(
+                                              avatarUrl: _profile!.avatarUrl,
+                                              username: _profile!.username,
+                                              radius: 36,
+                                              onTap: isOwner
+                                                  ? _pickAndUpdateAvatar
+                                                  : null,
+                                            ),
+                                            if (_updatingAvatar)
+                                              const Positioned.fill(
+                                                child: CircleAvatar(
+                                                  backgroundColor:
+                                                      Colors.black45,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '@${_profile!.username}',
+                                                style: const TextStyle(
+                                                  fontSize: 20,
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: -0.4,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${_posts.length} SHOTS · ${_posts.fold<int>(0, (s, p) => s + p.upvotes)} UPVOTES',
+                                                style: AppTheme.mono(
+                                                  size: 10.5,
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (_profile!.bio.isNotEmpty) ...[
+                                      const SizedBox(height: 14),
+                                      Text(
+                                        _profile!.bio,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: cs.onSurfaceVariant,
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
+                                    if (isOwner) ...[
+                                      const SizedBox(height: 14),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              onPressed: _pickAndUpdateAvatar,
+                                              child: const Text('Change Photo'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              onPressed: _editProfileSheet,
+                                              child: const Text('Edit Profile'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_posts.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: Center(
+                                child: Padding(
+                                  padding: EdgeInsets.only(bottom: bottomPad),
+                                  child: Text(
+                                    'No photographs published yet.',
+                                    style: TextStyle(color: cs.onSurfaceVariant),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(14, 0, 14, bottomPad),
+                              sliver: SliverMasonryGrid.count(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childCount: _posts.length,
+                                itemBuilder: (_, i) => PhotoCard(post: _posts[i]),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
     );
   }
 }
