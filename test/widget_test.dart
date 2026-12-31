@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:exposurex_flutter/models/post.dart';
@@ -40,11 +41,12 @@ void main() {
     );
   });
 
-  test('AppTheme supports both Monochrome and Colorful palettes', () {
+  test('AppTheme supports both Monochrome and original #6750A4 Colorful palettes', () {
     final mono = AppTheme.light(palette: AppPalette.monochrome);
     final colorful = AppTheme.light(palette: AppPalette.colorful);
 
     expect(mono.colorScheme.primary, AppColors.lightInk);
-    expect(colorful.colorScheme.primary, AppColors.cobaltLight);
+    expect(colorful.colorScheme.surface, const Color(0xFFF4EFFA));
+    expect(colorful.colorScheme.primary, isNot(AppColors.lightInk));
   });
 }

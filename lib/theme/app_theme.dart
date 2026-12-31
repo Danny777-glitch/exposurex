@@ -22,11 +22,8 @@ class AppColors {
   static const darkInk = Color(0xFFF5F5F5);
   static const darkMuted = Color(0xFF9E9E9E);
 
-  // Editorial Cobalt & Amber accent palette
-  static const cobaltLight = Color(0xFF1D4ED8);
-  static const cobaltDark = Color(0xFF60A5FA);
-  static const amberLight = Color(0xFFD97706);
-  static const amberDark = Color(0xFFF59E0B);
+  // Original v1 Material 3 seed color
+  static const originalSeed = Color(0xFF6750A4);
 }
 
 class AppTheme {
@@ -54,45 +51,64 @@ class AppTheme {
     final isDark = brightness == Brightness.dark;
     final isColorful = palette == AppPalette.colorful;
 
-    final canvas = isDark ? AppColors.darkCanvas : AppColors.lightCanvas;
-    final card = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final tile = isDark ? AppColors.darkTile : AppColors.lightTile;
-    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final line = isDark ? AppColors.darkLine : AppColors.lightLine;
-    final ink = isDark ? AppColors.darkInk : AppColors.lightInk;
-    final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
+    final ColorScheme colorScheme;
+    if (isColorful) {
+      final seeded = ColorScheme.fromSeed(
+        seedColor: AppColors.originalSeed,
+        brightness: brightness,
+      );
+      // Tint every surface level so the whole UI carries the soft v1 lavender/plum shade
+      colorScheme = seeded.copyWith(
+        surface: isDark ? const Color(0xFF141218) : const Color(0xFFF4EFFA),
+        surfaceContainerLowest:
+            isDark ? const Color(0xFF1C1923) : const Color(0xFFFAF7FD),
+        surfaceContainerLow:
+            isDark ? const Color(0xFF1E1B26) : const Color(0xFFF7F2FC),
+        surfaceContainer:
+            isDark ? const Color(0xFF252130) : const Color(0xFFEDE6F7),
+        surfaceContainerHigh:
+            isDark ? const Color(0xFF2E293B) : const Color(0xFFE5DCF3),
+        outline: isDark ? const Color(0xFF423C52) : const Color(0xFFD5CBE6),
+        outlineVariant:
+            isDark ? const Color(0xFF312C3D) : const Color(0xFFE5DDF2),
+      );
+    } else {
+      final canvas = isDark ? AppColors.darkCanvas : AppColors.lightCanvas;
+      final card = isDark ? AppColors.darkCard : AppColors.lightCard;
+      final tile = isDark ? AppColors.darkTile : AppColors.lightTile;
+      final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+      final line = isDark ? AppColors.darkLine : AppColors.lightLine;
+      final ink = isDark ? AppColors.darkInk : AppColors.lightInk;
+      final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
 
-    final primary = isColorful
-        ? (isDark ? AppColors.cobaltDark : AppColors.cobaltLight)
-        : ink;
-    final onPrimary = isColorful
-        ? (isDark ? const Color(0xFF0A1324) : Colors.white)
-        : card;
-    final secondary = isColorful
-        ? (isDark ? AppColors.amberDark : AppColors.amberLight)
-        : muted;
-    final onSecondary = isColorful
-        ? (isDark ? const Color(0xFF1A1102) : Colors.white)
-        : card;
+      colorScheme = ColorScheme(
+        brightness: brightness,
+        primary: ink,
+        onPrimary: card,
+        secondary: muted,
+        onSecondary: card,
+        error: isDark ? const Color(0xFFEF9A9A) : const Color(0xFFB71C1C),
+        onError: card,
+        surface: canvas,
+        onSurface: ink,
+        surfaceContainerLowest: card,
+        surfaceContainerLow: card,
+        surfaceContainer: tile,
+        surfaceContainerHigh: line,
+        outline: border,
+        outlineVariant: line,
+        onSurfaceVariant: muted,
+      );
+    }
 
-    final colorScheme = ColorScheme(
-      brightness: brightness,
-      primary: primary,
-      onPrimary: onPrimary,
-      secondary: secondary,
-      onSecondary: onSecondary,
-      error: isDark ? const Color(0xFFEF9A9A) : const Color(0xFFB71C1C),
-      onError: card,
-      surface: canvas,
-      onSurface: ink,
-      surfaceContainerLowest: card,
-      surfaceContainerLow: card,
-      surfaceContainer: tile,
-      surfaceContainerHigh: line,
-      outline: border,
-      outlineVariant: line,
-      onSurfaceVariant: muted,
-    );
+    final canvas = colorScheme.surface;
+    final card = colorScheme.surfaceContainerLowest;
+    final border = colorScheme.outline;
+    final line = colorScheme.outlineVariant;
+    final ink = colorScheme.onSurface;
+    final muted = colorScheme.onSurfaceVariant;
+    final primary = colorScheme.primary;
+    final onPrimary = colorScheme.onPrimary;
 
     final baseText = GoogleFonts.spaceGroteskTextTheme().apply(
       bodyColor: ink,
@@ -107,7 +123,7 @@ class AppTheme {
       textTheme: baseText,
       dividerColor: line,
       appBarTheme: AppBarTheme(
-        backgroundColor: canvas.withValues(alpha: 0.92),
+        backgroundColor: canvas.withValues(alpha: 0.94),
         foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -178,8 +194,11 @@ class AppTheme {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: ink,
-        contentTextStyle: GoogleFonts.spaceGrotesk(color: card, fontSize: 13),
+        backgroundColor: isColorful ? colorScheme.inverseSurface : ink,
+        contentTextStyle: GoogleFonts.spaceGrotesk(
+          color: isColorful ? colorScheme.onInverseSurface : card,
+          fontSize: 13,
+        ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
