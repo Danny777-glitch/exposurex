@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../theme/app_theme.dart';
+import '../models/profile.dart';
 
 class UserAvatar extends StatelessWidget {
   final String avatarUrl;
   final String username;
   final double radius;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   const UserAvatar({
     super.key,
@@ -14,41 +15,33 @@ class UserAvatar extends StatelessWidget {
     required this.username,
     this.radius = 16,
     this.onTap,
+    this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final letter = username.trim().isNotEmpty
-        ? username.trim()[0].toUpperCase()
-        : 'U';
-
-    final hasValidHttpUrl = avatarUrl.trim().isNotEmpty &&
-        (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://'));
+    final cleanUrl = sanitizeAvatarUrl(avatarUrl);
 
     Widget fallback() => Container(
           width: radius * 2,
           height: radius * 2,
           decoration: BoxDecoration(
-            color: cs.primary,
+            color: cs.surfaceContainer,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: Text(
-            letter,
-            style: AppTheme.mono(
-              size: radius * 0.85,
-              weight: FontWeight.w700,
-              color: cs.onPrimary,
-              letterSpacing: 0,
-            ),
+          child: Icon(
+            Icons.person_rounded,
+            size: radius * 1.15,
+            color: cs.onSurfaceVariant,
           ),
         );
 
-    final avatar = hasValidHttpUrl
+    final avatar = cleanUrl.isNotEmpty
         ? ClipOval(
             child: CachedNetworkImage(
-              imageUrl: avatarUrl,
+              imageUrl: cleanUrl,
               width: radius * 2,
               height: radius * 2,
               fit: BoxFit.cover,
@@ -66,7 +59,11 @@ class UserAvatar extends StatelessWidget {
       child: avatar,
     );
 
-    if (onTap == null) return framed;
-    return GestureDetector(onTap: onTap, child: framed);
+    if (onTap == null && onLongPress == null) return framed;
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: framed,
+    );
   }
 }

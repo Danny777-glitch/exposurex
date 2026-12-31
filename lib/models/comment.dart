@@ -1,3 +1,5 @@
+import 'profile.dart';
+
 class Comment {
   final String id;
   final String postId;
@@ -28,7 +30,7 @@ class Comment {
       parentId: json['parent_id']?.toString(),
       userId: json['user_id']?.toString(),
       username: json['username']?.toString() ?? 'anonymous',
-      avatarUrl: json['avatar_url']?.toString() ?? '',
+      avatarUrl: sanitizeAvatarUrl(json['avatar_url']),
       content: json['content']?.toString() ?? '',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()

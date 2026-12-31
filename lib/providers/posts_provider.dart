@@ -2,12 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/post.dart';
 import 'auth_provider.dart';
+import 'theme_provider.dart';
 
 const _pageSize = 12;
 
 final selectedCategoryProvider = StateProvider<String>((ref) => 'All');
 final searchQueryProvider = StateProvider<String>((ref) => '');
-final isSingleColumnFeedProvider = StateProvider<bool>((ref) => false);
+final isSingleColumnFeedProvider = StateProvider<bool>((ref) {
+  return ref.watch(defaultFeedSingleColumnProvider);
+});
 
 class PostsNotifier extends StateNotifier<AsyncValue<List<Post>>> {
   final SupabaseClient _supabase;

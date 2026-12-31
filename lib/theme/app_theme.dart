@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+enum AppPalette { monochrome, colorful }
+
 class AppColors {
-  // Light monochrome palette (inspired by DANNY.OS Clean View)
+  // Light monochrome palette
   static const lightCanvas = Color(0xFFF5F5F5);
   static const lightCard = Color(0xFFFFFFFF);
   static const lightTile = Color(0xFFF8F8F8);
@@ -19,6 +21,12 @@ class AppColors {
   static const darkBorder = Color(0xFF333333);
   static const darkInk = Color(0xFFF5F5F5);
   static const darkMuted = Color(0xFF9E9E9E);
+
+  // Editorial Cobalt & Amber accent palette
+  static const cobaltLight = Color(0xFF1D4ED8);
+  static const cobaltDark = Color(0xFF60A5FA);
+  static const amberLight = Color(0xFFD97706);
+  static const amberDark = Color(0xFFF59E0B);
 }
 
 class AppTheme {
@@ -36,11 +44,16 @@ class AppTheme {
     );
   }
 
-  static ThemeData light() => _build(Brightness.light);
-  static ThemeData dark() => _build(Brightness.dark);
+  static ThemeData light({AppPalette palette = AppPalette.monochrome}) =>
+      _build(Brightness.light, palette);
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData dark({AppPalette palette = AppPalette.monochrome}) =>
+      _build(Brightness.dark, palette);
+
+  static ThemeData _build(Brightness brightness, AppPalette palette) {
     final isDark = brightness == Brightness.dark;
+    final isColorful = palette == AppPalette.colorful;
+
     final canvas = isDark ? AppColors.darkCanvas : AppColors.lightCanvas;
     final card = isDark ? AppColors.darkCard : AppColors.lightCard;
     final tile = isDark ? AppColors.darkTile : AppColors.lightTile;
@@ -49,12 +62,25 @@ class AppTheme {
     final ink = isDark ? AppColors.darkInk : AppColors.lightInk;
     final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
 
+    final primary = isColorful
+        ? (isDark ? AppColors.cobaltDark : AppColors.cobaltLight)
+        : ink;
+    final onPrimary = isColorful
+        ? (isDark ? const Color(0xFF0A1324) : Colors.white)
+        : card;
+    final secondary = isColorful
+        ? (isDark ? AppColors.amberDark : AppColors.amberLight)
+        : muted;
+    final onSecondary = isColorful
+        ? (isDark ? const Color(0xFF1A1102) : Colors.white)
+        : card;
+
     final colorScheme = ColorScheme(
       brightness: brightness,
-      primary: ink,
-      onPrimary: card,
-      secondary: muted,
-      onSecondary: card,
+      primary: primary,
+      onPrimary: onPrimary,
+      secondary: secondary,
+      onSecondary: onSecondary,
       error: isDark ? const Color(0xFFEF9A9A) : const Color(0xFFB71C1C),
       onError: card,
       surface: canvas,
@@ -117,7 +143,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: ink, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -127,8 +153,8 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: ink,
-          foregroundColor: card,
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
           elevation: 0,
           minimumSize: const Size(double.infinity, 48),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(100)),

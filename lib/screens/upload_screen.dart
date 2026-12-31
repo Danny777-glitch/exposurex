@@ -225,6 +225,12 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
       );
     }
 
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final hasFloatingNav = widget.onSuccess != null;
+    final double barBottomPad = hasFloatingNav
+        ? (bottomInset > 0 ? bottomInset + 8.0 : 16.0) + 64.0
+        : (bottomInset > 0 ? bottomInset + 12.0 : 16.0);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Publish Frame'),
@@ -233,190 +239,207 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
           child: Container(height: 1, color: cs.outlineVariant),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Image Frame Picker
-            Container(
-              height: 260,
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: cs.outline, width: 1),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: _imageFile != null
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.file(_imageFile!, fit: BoxFit.cover),
-                        Positioned(
-                          top: 10,
-                          right: 10,
-                          child: Material(
-                            color: cs.primary,
-                            borderRadius: BorderRadius.circular(100),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(100),
-                              onTap: _uploading
-                                  ? null
-                                  : () => setState(() => _imageFile = null),
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Icon(Icons.close_rounded,
-                                    size: 18, color: cs.onPrimary),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_photo_alternate_outlined,
-                            size: 40, color: cs.onSurfaceVariant),
-                        const SizedBox(height: 10),
-                        Text(
-                          'SELECT A PHOTOGRAPH',
-                          style: AppTheme.mono(
-                            size: 11,
-                            weight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _uploading
-                                  ? null
-                                  : () => _pickImage(ImageSource.gallery),
-                              icon: const Icon(Icons.photo_library_outlined,
-                                  size: 18),
-                              label: const Text('Gallery'),
-                            ),
-                            const SizedBox(width: 10),
-                            OutlinedButton.icon(
-                              onPressed: _uploading
-                                  ? null
-                                  : () => _pickImage(ImageSource.camera),
-                              icon: const Icon(Icons.camera_alt_outlined,
-                                  size: 18),
-                              label: const Text('Camera'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-            ),
-            const SizedBox(height: 18),
-
-            // Category Pills
-            Text(
-              'CATEGORY',
-              style: AppTheme.mono(
-                size: 11,
-                weight: FontWeight.w700,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _uploadCategories.map((cat) {
-                final active = cat == _selectedCategory;
-                return GestureDetector(
-                  onTap: _uploading
-                      ? null
-                      : () => setState(() => _selectedCategory = cat),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Image Frame Picker
+                  Container(
+                    height: 196,
                     decoration: BoxDecoration(
-                      color: active ? cs.primary : cs.surfaceContainerLowest,
-                      borderRadius: BorderRadius.circular(100),
-                      border: Border.all(
-                        color: active ? cs.primary : cs.outline,
-                      ),
+                      color: cs.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: cs.outline, width: 1),
                     ),
-                    child: Text(
-                      cat.toUpperCase(),
-                      style: AppTheme.mono(
-                        size: 11,
-                        weight: FontWeight.w600,
-                        color: active ? cs.onPrimary : cs.onSurfaceVariant,
-                      ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _imageFile != null
+                        ? Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.file(_imageFile!, fit: BoxFit.cover),
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: Material(
+                                  color: cs.primary,
+                                  borderRadius: BorderRadius.circular(100),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(100),
+                                    onTap: _uploading
+                                        ? null
+                                        : () =>
+                                            setState(() => _imageFile = null),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: Icon(Icons.close_rounded,
+                                          size: 18, color: cs.onPrimary),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.add_photo_alternate_outlined,
+                                  size: 36, color: cs.onSurfaceVariant),
+                              const SizedBox(height: 8),
+                              Text(
+                                'SELECT A PHOTOGRAPH',
+                                style: AppTheme.mono(
+                                  size: 11,
+                                  weight: FontWeight.w600,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _uploading
+                                        ? null
+                                        : () => _pickImage(ImageSource.gallery),
+                                    icon: const Icon(
+                                        Icons.photo_library_outlined,
+                                        size: 18),
+                                    label: const Text('Gallery'),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  OutlinedButton.icon(
+                                    onPressed: _uploading
+                                        ? null
+                                        : () => _pickImage(ImageSource.camera),
+                                    icon: const Icon(Icons.camera_alt_outlined,
+                                        size: 18),
+                                    label: const Text('Camera'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Category Pills
+                  Text(
+                    'CATEGORY',
+                    style: AppTheme.mono(
+                      size: 11,
+                      weight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
                     ),
                   ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 18),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _uploadCategories.map((cat) {
+                      final active = cat == _selectedCategory;
+                      return GestureDetector(
+                        onTap: _uploading
+                            ? null
+                            : () => setState(() => _selectedCategory = cat),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 13, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? cs.primary
+                                : cs.surfaceContainerLowest,
+                            borderRadius: BorderRadius.circular(100),
+                            border: Border.all(
+                              color: active ? cs.primary : cs.outline,
+                            ),
+                          ),
+                          child: Text(
+                            cat.toUpperCase(),
+                            style: AppTheme.mono(
+                              size: 11,
+                              weight: FontWeight.w600,
+                              color: active ? cs.onPrimary : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
 
-            // Caption
-            Text(
-              'CAPTION',
-              style: AppTheme.mono(
-                size: 11,
-                weight: FontWeight.w700,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _captionController,
-              enabled: !_uploading,
-              maxLines: 3,
-              maxLength: 220,
-              decoration: const InputDecoration(
-                hintText: 'Story behind this shot...',
-              ),
-            ),
-            const SizedBox(height: 8),
+                  // Caption
+                  Text(
+                    'CAPTION',
+                    style: AppTheme.mono(
+                      size: 11,
+                      weight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _captionController,
+                    enabled: !_uploading,
+                    maxLines: 2,
+                    maxLength: 220,
+                    decoration: const InputDecoration(
+                      hintText: 'Story behind this shot...',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
 
-            // Optional Camera/EXIF note
-            Text(
-              'CAMERA / EXIF NOTE (OPTIONAL)',
-              style: AppTheme.mono(
-                size: 11,
-                weight: FontWeight.w700,
-                color: cs.onSurfaceVariant,
+                  // Optional Camera/EXIF note
+                  Text(
+                    'CAMERA / EXIF NOTE (OPTIONAL)',
+                    style: AppTheme.mono(
+                      size: 11,
+                      weight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _cameraController,
+                    enabled: !_uploading,
+                    maxLength: 40,
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. 35MM · f/1.8 · ISO 400',
+                      counterText: '',
+                    ),
+                  ),
+
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: cs.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: cs.error),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(fontSize: 13, color: cs.error),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _cameraController,
-              enabled: !_uploading,
-              maxLength: 40,
-              decoration: const InputDecoration(
-                hintText: 'e.g. 35MM · f/1.8 · ISO 400',
-                counterText: '',
-              ),
+          ),
+
+          // Pinned sticky Publish CTA bar above the floating nav capsule
+          Container(
+            decoration: BoxDecoration(
+              color: cs.surface,
+              border: Border(top: BorderSide(color: cs.outlineVariant, width: 1)),
             ),
-
-            if (_error != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.error.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: cs.error),
-                ),
-                child: Text(
-                  _error!,
-                  style: TextStyle(fontSize: 13, color: cs.error),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 20),
-            ElevatedButton(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, barBottomPad),
+            child: ElevatedButton(
               onPressed: _uploading ? null : _upload,
               child: _uploading
                   ? SizedBox(
@@ -429,8 +452,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                     )
                   : const Text('Publish Photograph'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

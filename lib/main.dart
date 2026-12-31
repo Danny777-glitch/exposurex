@@ -32,14 +32,15 @@ class ExposureXApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final palette = ref.watch(themePaletteProvider);
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
       title: 'ExposureX',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(palette: palette),
+      darkTheme: AppTheme.dark(palette: palette),
       routerConfig: router,
     );
   }

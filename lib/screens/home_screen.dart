@@ -4,7 +4,6 @@ import 'package:shimmer/shimmer.dart';
 
 import '../models/post.dart';
 import '../providers/posts_provider.dart';
-import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/masonry_feed.dart';
 
@@ -55,7 +54,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final filteredPosts = ref.watch(filteredPostsProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
     final isSingleColumn = ref.watch(isSingleColumnFeedProvider);
-    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
 
     return Scaffold(
       body: RefreshIndicator(
@@ -122,15 +120,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     isSingleColumn
                         ? Icons.grid_view_rounded
                         : Icons.view_agenda_outlined,
-                  ),
-                ),
-                IconButton(
-                  tooltip: isDark ? 'Light mode' : 'Darkroom mode',
-                  onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-                  icon: Icon(
-                    isDark
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
                   ),
                 ),
                 const SizedBox(width: 4),

@@ -7,6 +7,7 @@ import 'screens/auth_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/post_detail_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/upload_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -37,6 +38,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/upload',
         builder: (context, state) => const UploadScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/profile/:username',

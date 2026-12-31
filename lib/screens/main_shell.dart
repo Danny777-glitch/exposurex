@@ -76,6 +76,14 @@ class _GuestProfileTab extends StatelessWidget {
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: cs.outlineVariant),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => context.push('/settings'),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Center(
         child: Padding(

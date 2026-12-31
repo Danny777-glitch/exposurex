@@ -1,3 +1,5 @@
+import 'profile.dart';
+
 class Post {
   final String id;
   final String? userId;
@@ -42,12 +44,12 @@ class Post {
     final ratio = 0.78 + (hash % 5) * 0.13;
 
     String authorUsername = json['username']?.toString() ?? '';
-    String authorAvatarUrl = json['avatar_url']?.toString() ?? '';
+    String authorAvatarUrl = sanitizeAvatarUrl(json['avatar_url']);
 
     if (json['profiles'] is Map<String, dynamic>) {
       final prof = json['profiles'] as Map<String, dynamic>;
       final pName = prof['username']?.toString().trim() ?? '';
-      final pAvatar = prof['avatar_url']?.toString().trim() ?? '';
+      final pAvatar = sanitizeAvatarUrl(prof['avatar_url']);
       if (pName.isNotEmpty) authorUsername = pName;
       if (pAvatar.isNotEmpty) authorAvatarUrl = pAvatar;
     }

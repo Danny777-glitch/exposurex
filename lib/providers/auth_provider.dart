@@ -38,7 +38,7 @@ final currentProfileProvider = FutureProvider<Profile?>((ref) async {
       .upsert({
         'id': user.id,
         'username': fallbackUsername,
-        'avatar_url': user.userMetadata?['avatar_url']?.toString() ?? '',
+        'avatar_url': sanitizeAvatarUrl(user.userMetadata?['avatar_url']),
       })
       .select()
       .single();
